@@ -57,21 +57,28 @@ export default function Exam({ reportExamProgress }) {
   // Checkpoint every 30 seconds so an interrupted exam survives an app restart.
   useEffect(() => {
     if (!hasStarted || loading || examResult) return;
-    const id = setInterval(async () => {
+    const saveCheckpoint = () => {
       const snapshot = checkpointRef.current;
-      try {
-        await invoke("save_exam_draft", {
-          payload: {
-            questions_json: JSON.stringify(snapshot.questions),
-            answers_json: JSON.stringify(snapshot.answers),
-            seconds_remaining: snapshot.secondsRemaining,
-          },
-        });
-      } catch (err) {
-        console.error("Failed to save exam draft:", err);
-      }
-    }, 30000);
-    return () => clearInterval(id);
+      invoke("save_exam_draft", {
+        payload: {
+          questions_json: JSON.stringify(snapshot.questions),
+          answers_json: JSON.stringify(snapshot.answers),
+          seconds_remaining: snapshot.secondsRemaining,
+        },
+      }).catch((err) => console.error("Failed to save exam draft:", err));
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") saveCheckpoint();
+    };
+    const handleBeforeUnload = () => saveCheckpoint();
+    const id = setInterval(saveCheckpoint, 30000);
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
   }, [hasStarted, loading, examResult]);
 
   function handleExplicitExit() {

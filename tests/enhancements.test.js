@@ -27,7 +27,7 @@ test("Exam: arrow keys and Enter navigate questions", () => {
 
 test("Exam: checkpoints answers every 30 seconds and clears the draft on submit", () => {
   const src = read("../src/pages/Exam.jsx");
-  assert.ok(src.includes("}, 30000)"), "30 second checkpoint interval");
+  assert.ok(src.includes("setInterval(saveCheckpoint, 30000)"), "30 second checkpoint interval");
   assert.ok(src.includes('"save_exam_draft"'), "writes the draft");
   assert.ok(src.includes('"clear_exam_draft"'), "clears the draft on submit");
   assert.ok(src.includes("resumeDraft"), "can restore a draft");
