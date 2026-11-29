@@ -39,6 +39,7 @@ export function AppShell({ children, guardNavigation, onOpenExamModal, profileNa
         >
           <div
             className="w-64 h-full bg-dark-surface border-r border-dark-border relative flex flex-col shadow-2xl"
+            style={{ paddingTop: "var(--safe-top)" }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="absolute top-3 right-3 z-10">

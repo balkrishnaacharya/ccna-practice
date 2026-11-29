@@ -7,8 +7,8 @@ import { Pencil } from "lucide-react";
 import ShortcutsHint from "@/components/shared/ShortcutsHint";
 
 const MODES = [
-  { id: "weak", label: "Weak Spots", desc: "Drills the questions you get wrong first" },
-  { id: "review", label: "Review (SM-2)", desc: "Spaced repetition: surfaces questions due for review" },
+  { id: "weak", label: "Weak Spots", desc: "Drills your weakest topics — unseen questions until you have some history" },
+  { id: "review", label: "Review (SM-2)", desc: "Spaced repetition: due questions, or new ones until a review queue builds up" },
   { id: "easy", label: "Easy", desc: "No timer, fundamental concepts" },
   { id: "medium", label: "Medium", desc: "Standard difficulty, 90s pace" },
   { id: "hard", label: "Hard", desc: "Complex scenarios, 60s pace" },
@@ -95,6 +95,17 @@ export default function Quiz() {
     },
     { scope: rootRef, dependencies: [feedback] }
   );
+
+  // On small screens the feedback card sits below the sticky action bar; bring
+  // it into view so the correct answer and explanation are actually seen.
+  useEffect(() => {
+    if (!feedback || !feedbackRef.current) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    feedbackRef.current.scrollIntoView({
+      behavior: reduce ? "auto" : "smooth",
+      block: "nearest",
+    });
+  }, [feedback]);
 
   const canSubmit = !feedback && selected.length > 0 && (mode === "quick" || timeRemaining > 0);
 
@@ -500,29 +511,46 @@ export default function Quiz() {
           <div className="space-y-3">
             {question.choices.map((c, index) => {
               const isChecked = selected.includes(c.id);
+              const isCorrectChoice = Boolean(feedback?.correct_choice_ids?.includes(c.id));
+              const isWrongPick = Boolean(feedback) && isChecked && !isCorrectChoice;
               const inputType = question.multi_select ? "checkbox" : "radio";
+
+              let choiceStyle = "border-border bg-card text-paper";
+              if (feedback) {
+                if (isCorrectChoice) choiceStyle = "border-sage bg-sage/15 text-sage-light";
+                else if (isWrongPick) choiceStyle = "border-heart bg-heart/15 text-heart-light";
+              } else if (isChecked) {
+                choiceStyle = "border-gold bg-gold/10 text-gold";
+              }
+
               return (
                 <label
                   key={c.id}
-                  className={"block rounded-xl border p-3 cursor-pointer " + (isChecked ? "border-gold bg-gold/10 text-gold" : "border-border bg-card") + " " + (feedback ? "pointer-events-none" : "")}
-                  >
-                    <div className="flex items-start gap-3">
-                      <span
-                        className={"mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border text-xs font-mono " + (isChecked ? "border-gold bg-gold/20 text-gold" : "border-border text-paper")}
-                      >
-                        {index + 1}
-                      </span>
-                      <input
-                        type={inputType}
-                        name={"q-" + question.id}
-                        className={"mt-0.5 text-gold focus:ring-gold " + (inputType === "checkbox" ? "rounded" : "")}
-                        checked={isChecked}
-                        disabled={feedback !== null}
-                        onChange={() => handleChoiceChange(c.id, question.multi_select)}
-                      />
-                      <span className="leading-relaxed select-none font-sans">{c.text}</span>
-                    </div>
-                  </label>
+                  className={`block rounded-xl border p-3 ${feedback ? "pointer-events-none" : "cursor-pointer"} ${choiceStyle}`}
+                >
+                  <div className="flex items-start gap-3">
+                    <span
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs font-mono ${choiceStyle}`}
+                    >
+                      {isCorrectChoice && feedback ? "✓" : isWrongPick ? "✗" : index + 1}
+                    </span>
+                    <input
+                      type={inputType}
+                      name={"q-" + question.id}
+                      className={`mt-0.5 ${inputType === "checkbox" ? "rounded" : ""}`}
+                      checked={isChecked || (Boolean(feedback) && isCorrectChoice)}
+                      disabled={feedback !== null}
+                      onChange={() => handleChoiceChange(c.id, question.multi_select)}
+                    />
+                    <span className="leading-relaxed select-none font-sans flex-1">{c.text}</span>
+                    {feedback && isCorrectChoice && (
+                      <span className="text-[10px] font-semibold text-sage-light shrink-0">Correct</span>
+                    )}
+                    {isWrongPick && (
+                      <span className="text-[10px] font-semibold text-heart-light shrink-0">Your pick</span>
+                    )}
+                  </div>
+                </label>
               );
             })}
           </div>
@@ -571,7 +599,29 @@ export default function Quiz() {
                   {feedback.correct ? "Correct" : "Incorrect"}
                 </span>
               </div>
-              <p className="text-sm text-paper leading-relaxed">{feedback.explanation}</p>
+
+              {!feedback.correct && (
+                <div className="rounded-xl border border-sage/40 bg-dark-surface/70 p-3">
+                  <p className="text-[11px] font-semibold text-sage-light mb-1">
+                    Correct answer
+                  </p>
+                  <p className="text-sm text-paper font-sans leading-relaxed">
+                    {question.choices
+                      .filter((c) => feedback.correct_choice_ids?.includes(c.id))
+                      .map((c) => c.text)
+                      .join(" · ") || "—"}
+                  </p>
+                </div>
+              )}
+
+              <div>
+                <p className="text-[11px] font-semibold text-paper-muted mb-1">
+                  {feedback.correct ? "Explanation" : "Why it's incorrect"}
+                </p>
+                <p className="text-sm text-paper leading-relaxed">
+                  {feedback.explanation}
+                </p>
+              </div>
 
               {/* Confidence rating - simplified */}
               {(!feedback.correct || mode !== "quick") && (

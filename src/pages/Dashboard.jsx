@@ -88,18 +88,25 @@ export default function Dashboard({ profileName, onOpenExamModal }) {
           link: `/quiz?mode=weak&subtopic=${encodeURIComponent(attempted[0].subtopic)}`,
         };
       }
-      return {
-        title: subtopics[0].subtopic,
-        domain: DOMAIN_LABELS[subtopics[0].domain] || subtopics[0].domain,
-        reason: "Recommended starting point",
-        link: `/quiz?mode=easy`,
-      };
+      // "Uncategorized" is a stats bucket, not a real topic — never present it
+      // as a recommended focus, especially to a first-time user.
+      const named = subtopics.filter(
+        (s) => s.subtopic && s.subtopic !== "Uncategorized"
+      );
+      if (named.length > 0) {
+        return {
+          title: named[0].subtopic,
+          domain: DOMAIN_LABELS[named[0].domain] || named[0].domain,
+          reason: "Recommended starting point",
+          link: `/quiz?mode=easy&domain=${encodeURIComponent(named[0].domain)}`,
+        };
+      }
     }
     return {
       title: "Network Fundamentals & IP Addressing",
       domain: "Network Infrastructure",
       reason: "Start your CCNA 2.0 blueprint journey",
-      link: "/quiz",
+      link: "/quiz?mode=easy",
     };
   }, [subtopics]);
 
@@ -416,6 +423,11 @@ export default function Dashboard({ profileName, onOpenExamModal }) {
                 <span className="text-paper-muted">Flashcards Due:</span>
                 <span className="font-mono text-paper font-medium">{flashcardDue} cards</span>
               </div>
+              {reviewDue === 0 && (
+                <p className="pt-1 text-[11px] leading-relaxed text-paper-dim font-sans">
+                  Nothing is due yet — answer a few questions to build your spaced-repetition queue.
+                </p>
+              )}
             </div>
 
             <div className="flex gap-2 pt-1">
@@ -423,7 +435,7 @@ export default function Dashboard({ profileName, onOpenExamModal }) {
                 to="/quiz?mode=review"
                 className="flex-1 py-2 text-center text-xs font-semibold bg-gold hover:bg-gold-hover text-dark-bg rounded-xl shadow-gold-glow transition-all"
               >
-                Review ({reviewDue})
+                {reviewDue > 0 ? `Review (${reviewDue})` : "Start Review"}
               </Link>
               <Link
                 to="/flashcards"
