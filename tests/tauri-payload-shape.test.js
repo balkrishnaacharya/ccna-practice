@@ -30,12 +30,16 @@ test("every Rust command with a struct payload is invoked with a payload key", (
   }
 });
 
-test("submit_answer no longer sends confidence or top-level fields", () => {
+test("submit_answer delegates to the pure payload helper", () => {
   const start = quiz.indexOf('invoke("submit_answer"');
   const call = quiz.slice(start, quiz.indexOf("});", start));
-  assert.ok(call.includes("question_id: question.id"), "question id included");
-  assert.ok(call.includes("choice_ids: selected"), "choices included");
-  assert.ok(!call.includes("confidence"), "Rust payload has no confidence field");
+  assert.ok(call.includes("buildSubmitPayload"), "payload builder is used");
+  assert.ok(quiz.includes('from "@/utils/submitPayload"'), "helper is imported");
+
+  const helper = read("../src/utils/submitPayload.js");
+  assert.ok(helper.includes("question_id: questionId"), "question id included");
+  assert.ok(helper.includes("choice_ids: [...choiceIds]"), "choices included");
+  assert.ok(!helper.includes("confidence"), "Rust payload has no confidence field");
 });
 
 test("Quiz submit action is sticky so the system bar cannot cover it", () => {

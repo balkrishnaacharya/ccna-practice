@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { buildSubmitPayload } from "../src/utils/submitPayload.js";
+import { buildSubmitPayload } from "../../src/utils/submitPayload.js";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
