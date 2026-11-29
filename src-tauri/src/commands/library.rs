@@ -133,7 +133,15 @@ pub fn get_setting(key: String, db: State<Db>) -> Result<Option<String>, String>
 #[tauri::command]
 pub fn set_setting(key: String, value: String, db: State<Db>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    with_immediate_tx_string(&conn, |conn| {
+    set_setting_conn(&key, &value, &conn)
+}
+
+pub fn set_setting_conn(key: &str, value: &str, conn: &Connection) -> Result<(), String> {
+    const ALLOWED_SETTINGS: &[&str] = &["profile_name", "daily_goal"];
+    if !ALLOWED_SETTINGS.contains(&key) {
+        return Err(format!("unknown setting key: {key}"));
+    }
+    with_immediate_tx_string(conn, |conn| {
         conn.execute(
             "INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value = ?2",
             params![key, value],

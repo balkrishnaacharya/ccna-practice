@@ -35,6 +35,34 @@ fn test_submit_answer_flow_updates_stats() {
 }
 
 #[test]
+fn test_setting_key_whitelists() {
+    let (db, _dir) = common::setup_integration_db();
+    common::with_locked(&db, |conn| {
+        assert!(
+            commands::set_setting_conn("malicious_key", "value", conn).is_err(),
+            "unknown setting key must be rejected"
+        );
+        commands::set_setting_conn("daily_goal", "20", conn).unwrap();
+        let value: String = conn
+            .query_row("SELECT value FROM settings WHERE key='daily_goal'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(value, "20");
+
+        assert!(
+            ccna_practice_lib::notifications::update_notification_setting_conn(
+                "malicious_key", "1", conn
+            )
+            .is_err(),
+            "unknown preference key must be rejected"
+        );
+        ccna_practice_lib::notifications::update_notification_setting_conn(
+            "notif_enabled", "0", conn,
+        )
+        .unwrap();
+    });
+}
+
+#[test]
 fn test_reset_stats_clears_all_user_generated_data() {
     let (db, _dir) = common::setup_integration_db();
     common::with_locked(&db, |conn| {

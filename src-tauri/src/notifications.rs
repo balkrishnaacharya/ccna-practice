@@ -423,21 +423,41 @@ fn streak_current(conn: &Connection) -> Result<i64, String> {
 // ─── Tauri command wrappers ─────────────────────────────────────────────────
 
 /// Tauri command: get notification settings.
-#[tauri::command]
+#[tauri::command(rename = "get_notification_settings")]
 pub fn get_notification_settings_cmd(db: State<Db>) -> Result<NotificationSettings, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     get_notification_settings(&conn)
 }
 
 /// Tauri command: update a single notification setting.
-#[tauri::command]
+#[tauri::command(rename = "update_notification_setting")]
 pub fn update_notification_setting_cmd(
     db: State<Db>,
     key: String,
     value: String,
 ) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    with_immediate_tx_string(&conn, |conn| {
+    update_notification_setting_conn(&key, &value, &conn)
+}
+
+pub fn update_notification_setting_conn(
+    key: &str,
+    value: &str,
+    conn: &rusqlite::Connection,
+) -> Result<(), String> {
+    const ALLOWED_PREFS: &[&str] = &[
+        "notif_enabled",
+        "notif_reminder_time",
+        "notif_quiet_start",
+        "notif_quiet_end",
+        "notif_review_threshold",
+        "notif_weekly_summary",
+        "notif_streak_at_risk",
+    ];
+    if !ALLOWED_PREFS.contains(&key) {
+        return Err(format!("unknown preference key: {key}"));
+    }
+    with_immediate_tx_string(conn, |conn| {
         conn.execute(
             "INSERT OR REPLACE INTO notification_preferences (key, value) VALUES (?1, ?2)",
             params![key, value],
@@ -448,7 +468,7 @@ pub fn update_notification_setting_cmd(
 }
 
 /// Tauri command: record an in-app notification event.
-#[tauri::command]
+#[tauri::command(rename = "send_in_app_notification")]
 pub fn send_in_app_notification_cmd(
     db: State<Db>,
     event_type: String,
@@ -463,7 +483,7 @@ pub fn send_in_app_notification_cmd(
 }
 
 /// Tauri command: get notification history.
-#[tauri::command]
+#[tauri::command(rename = "get_notification_history")]
 pub fn get_notification_history_cmd(
     db: State<Db>,
     limit: Option<i64>,
@@ -473,14 +493,14 @@ pub fn get_notification_history_cmd(
 }
 
 /// Tauri command: compute whether any reminder should fire now.
-#[tauri::command]
+#[tauri::command(rename = "check_reminder_status")]
 pub fn check_reminder_status_cmd(db: State<Db>) -> Result<ReminderStatus, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
     check_reminder_status(&conn)
 }
 
 /// Tauri command: dismiss a notification event by setting dismissed_at.
-#[tauri::command]
+#[tauri::command(rename = "dismiss_notification_event")]
 pub fn dismiss_notification_event_cmd(
     db: State<Db>,
     event_id: i64,
