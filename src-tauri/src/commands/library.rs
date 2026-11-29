@@ -389,7 +389,17 @@ pub fn get_question_note(question_id: i64, db: State<Db>) -> Result<Option<Strin
 #[tauri::command]
 pub fn save_question_note(payload: SaveQuestionNotePayload, db: State<Db>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    with_immediate_tx_string(&conn, |conn| {
+    save_question_note_conn(&payload, &conn)
+}
+
+pub fn save_question_note_conn(
+    payload: &SaveQuestionNotePayload,
+    conn: &Connection,
+) -> Result<(), String> {
+    if payload.note.len() > 10_000 {
+        return Err("note too long (max 10000 chars)".into());
+    }
+    with_immediate_tx_string(conn, |conn| {
         conn.execute(
             "INSERT INTO question_notes (question_id, note, updated_at)
              VALUES (?1, ?2, datetime('now'))

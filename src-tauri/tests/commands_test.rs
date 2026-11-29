@@ -35,6 +35,31 @@ fn test_submit_answer_flow_updates_stats() {
 }
 
 #[test]
+fn test_input_size_limits() {
+    let (db, _dir) = common::setup_integration_db();
+    common::with_locked(&db, |conn| {
+        let oversized = commands::SaveQuestionNotePayload {
+            question_id: 1,
+            note: "x".repeat(10_001),
+        };
+        assert!(
+            commands::save_question_note_conn(&oversized, conn).is_err(),
+            "oversized note must be rejected"
+        );
+        let valid = commands::SaveQuestionNotePayload {
+            question_id: 1,
+            note: "short note".to_string(),
+        };
+        assert!(commands::save_question_note_conn(&valid, conn).is_ok());
+    });
+
+    assert_eq!(ccna_practice_lib::notifications::clamp_history_limit(None), 50);
+    assert_eq!(ccna_practice_lib::notifications::clamp_history_limit(Some(10_000)), 500);
+    assert_eq!(ccna_practice_lib::notifications::clamp_history_limit(Some(5)), 5);
+    assert_eq!(ccna_practice_lib::notifications::clamp_history_limit(Some(-1)), 1);
+}
+
+#[test]
 fn test_setting_key_whitelists() {
     let (db, _dir) = common::setup_integration_db();
     common::with_locked(&db, |conn| {

@@ -20,6 +20,28 @@ fn test_get_exam_questions_returns_blueprint_count() {
 }
 
 #[test]
+fn test_exam_draft_payload_size_limit() {
+    let (db, _dir) = common::setup_integration_db();
+    common::with_locked(&db, |conn| {
+        let oversized = commands::SaveExamDraftPayload {
+            questions_json: "x".repeat(1_000_001),
+            answers_json: "{}".to_string(),
+            seconds_remaining: 60,
+        };
+        assert!(
+            commands::save_exam_draft_conn(&oversized, conn, 1).is_err(),
+            "oversized draft must be rejected"
+        );
+        let valid = commands::SaveExamDraftPayload {
+            questions_json: "[]".to_string(),
+            answers_json: "{}".to_string(),
+            seconds_remaining: 60,
+        };
+        assert!(commands::save_exam_draft_conn(&valid, conn, 1).is_ok());
+    });
+}
+
+#[test]
 fn test_get_session_detail_batches_question_and_choice_lookups() {
     let (db, _dir) = common::setup_integration_db();
     common::with_locked(&db, |conn| {

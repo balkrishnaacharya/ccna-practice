@@ -489,7 +489,11 @@ pub fn get_notification_history_cmd(
     limit: Option<i64>,
 ) -> Result<Vec<NotificationEvent>, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    get_notification_events(&conn, limit)
+    get_notification_events(&conn, Some(clamp_history_limit(limit)))
+}
+
+pub fn clamp_history_limit(limit: Option<i64>) -> i64 {
+    limit.unwrap_or(50).clamp(1, 500)
 }
 
 /// Tauri command: compute whether any reminder should fire now.

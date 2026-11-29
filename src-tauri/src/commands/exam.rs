@@ -513,6 +513,9 @@ pub fn save_exam_draft_conn(
     conn: &Connection,
     now: i64,
 ) -> Result<(), String> {
+    if payload.questions_json.len() + payload.answers_json.len() > 1_000_000 {
+        return Err("draft payload too large".into());
+    }
     with_immediate_tx_string(conn, |conn| {
         conn.execute(
             "INSERT INTO exam_drafts (id, questions_json, answers_json, seconds_remaining, updated_at)
