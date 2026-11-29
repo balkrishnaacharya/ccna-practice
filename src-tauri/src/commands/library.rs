@@ -586,15 +586,23 @@ pub async fn export_progress(
     let display_path = file_path.clone().into_path().map(|p| p.to_string_lossy().to_string())
         .unwrap_or_else(|_| format!("{file_path:?}"));
 
-    // Desktop returns a real path; Android returns a content URI that must be
-    // written by the frontend through the FS plugin.
-    let written = match file_path.into_path() {
-        Ok(path) => {
-            std::fs::write(&path, &json).map_err(|e| e.to_string())?;
-            true
-        }
-        Err(_) => false,
-    };
+    // Write through the Rust FS API on every platform. On Android the dialog
+    // returns a content:// URI which std::fs cannot open; FsExt resolves it via
+    // the Android content provider without going through the webview scope.
+    {
+        use std::io::Write as _;
+        use tauri_plugin_fs::{FsExt, OpenOptions};
+        let mut options = OpenOptions::new();
+        options.write(true);
+        options.truncate(true);
+        let mut file = app
+            .fs()
+            .open(file_path, options)
+            .map_err(|e| format!("Failed to open export file: {e}"))?;
+        file.write_all(json.as_bytes())
+            .map_err(|e| format!("Failed to write export: {e}"))?;
+    }
+    let written = true;
 
     Ok(ExportResult {
         path: display_path,
