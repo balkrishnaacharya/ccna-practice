@@ -5,6 +5,7 @@ import { useGSAP } from "@gsap/react";
 import gsap from "gsap";
 import { Pencil } from "lucide-react";
 import ShortcutsHint from "@/components/shared/ShortcutsHint";
+import { buildSubmitPayload } from "@/utils/submitPayload";
 
 const MODES = [
   { id: "weak", label: "Weak Spots", desc: "Drills your weakest topics — unseen questions until you have some history" },
@@ -272,12 +273,10 @@ export default function Quiz() {
   async function submit() {
     if (!question || selected.length === 0) return;
     try {
-      const result = await invoke("submit_answer", {
-        payload: {
-          question_id: question.id,
-          choice_ids: selected,
-        },
-      });
+      const result = await invoke("submit_answer", buildSubmitPayload({
+        questionId: question.id,
+        choiceIds: selected,
+      }));
       setFeedback(result);
     } catch (err) {
       console.error("Failed to submit answer:", err);
