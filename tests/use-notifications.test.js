@@ -7,9 +7,12 @@ test("useNotifications: exports hook and showToast", () => {
   assert.ok(source.includes("showToast"), "showToast present");
   assert.ok(source.includes("sonner"), "sonner toast used for in-app notifications");
 });
-test("useNotifications: no OS permission request on first load", () => {
+test("useNotifications: checks permission on load, requests only on demand", () => {
+  const mountEffect = source.slice(source.indexOf("useEffect("), source.indexOf("const requestNotificationPermission"));
+  assert.ok(mountEffect.includes("loadPermission"), "permission status is loaded on mount");
+  assert.ok(!mountEffect.includes("requestPermission"), "no automatic permission prompt");
   assert.ok(
-    !source.includes("requestPermission") || source.includes("enabled") && !source.includes("immediately"),
-    "must not request OS permission automatically on load"
+    source.includes("const requestNotificationPermission"),
+    "explicit grant action is exported"
   );
 });

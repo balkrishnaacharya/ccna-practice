@@ -12,6 +12,7 @@ export function useNotifications() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [permission, setPermission] = useState(null);
 
   const loadSettings = useCallback(async () => {
     try {
@@ -34,10 +35,39 @@ export function useNotifications() {
     }
   }, []);
 
+  const loadPermission = useCallback(async () => {
+    try {
+      const { isPermissionGranted } = await import("@tauri-apps/plugin-notification");
+      setPermission((await isPermissionGranted()) ? "granted" : "denied");
+    } catch (err) {
+      console.error("isPermissionGranted failed:", err);
+      setPermission("unknown");
+    }
+  }, []);
+
   useEffect(() => {
     loadSettings();
     loadHistory();
-  }, [loadSettings, loadHistory]);
+    loadPermission();
+  }, [loadSettings, loadHistory, loadPermission]);
+
+  const requestNotificationPermission = useCallback(async () => {
+    try {
+      const { requestPermission, isPermissionGranted } = await import(
+        "@tauri-apps/plugin-notification"
+      );
+      const result = await requestPermission();
+      const granted =
+        result === "granted" ||
+        (result !== "denied" && (await isPermissionGranted()));
+      setPermission(granted ? "granted" : "denied");
+      return granted;
+    } catch (err) {
+      console.error("requestPermission failed:", err);
+      setPermission("unknown");
+      return false;
+    }
+  }, []);
 
   const updateSetting = useCallback(async (key, value) => {
     try {
@@ -79,6 +109,8 @@ export function useNotifications() {
     loading,
     error,
     history,
+    permission,
+    requestNotificationPermission,
     updateSetting,
     showToast,
     checkReminderStatus,

@@ -8,7 +8,13 @@ import { writeTextFile } from "@tauri-apps/plugin-fs";
 const DEFAULT_DAILY_GOAL = 12;
 
 export default function Settings({ onProfileChange, updater }) {
-  const { settings, updateSetting } = useNotifications();
+  const {
+    settings,
+    updateSetting,
+    permission: notifPermission,
+    requestNotificationPermission,
+    error: notifError,
+  } = useNotifications();
   const [name, setName] = useState("");
   const [savedMsg, setSavedMsg] = useState("");
   const [goal, setGoal] = useState(String(DEFAULT_DAILY_GOAL));
@@ -202,9 +208,39 @@ export default function Settings({ onProfileChange, updater }) {
             Gentle, opt-in reminders to support your study routine. You remain in
             control of when and how CCNA Practice notifies you.
           </p>
+          {notifError && (
+            <p className="text-xs text-heart-light mt-2 font-mono break-words">
+              Notification error: {notifError}
+            </p>
+          )}
         </div>
 
         <div className="space-y-4 max-w-md pt-1">
+          {/* OS-level permission is separate from the in-app opt-in above */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dark-border bg-dark-surface/50 p-3.5">
+            <div>
+              <p className="text-sm font-medium text-paper">
+                System notification permission
+              </p>
+              <p className="text-xs text-paper-muted mt-0.5">
+                {notifPermission === "granted"
+                  ? "Granted — reminders can appear on this device."
+                  : notifPermission === "denied"
+                    ? "Blocked — enable notifications in Android settings to see reminders."
+                    : "Checking permission status…"}
+              </p>
+            </div>
+            {notifPermission !== "granted" && notifPermission !== "unknown" && (
+              <button
+                type="button"
+                onClick={requestNotificationPermission}
+                className="px-4 py-2 rounded-full bg-gold/15 hover:bg-gold/25 text-gold border border-gold/30 text-xs font-semibold transition-colors"
+              >
+                Grant permission
+              </button>
+            )}
+          </div>
+
           <div className="flex items-center justify-between">
             <label className="flex items-center gap-2 cursor-pointer">
               <input
