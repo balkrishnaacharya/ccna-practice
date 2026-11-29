@@ -294,6 +294,37 @@ fn question_count(conn: &Connection) -> i64 {
 }
 
 #[test]
+fn test_sync_copies_explanation_and_subtopic() {
+    let (db, dir) = common::setup_integration_db();
+    let seed_path = dir.path().join("seed.db");
+    std::fs::write(&seed_path, db::BUNDLED_DB).unwrap();
+
+    common::with_locked(&db, |conn| {
+        db::sync_bundled_bank(conn, &seed_path).unwrap();
+
+        let (with_explanation, with_subtopic): (i64, i64) = conn
+            .query_row(
+                "SELECT
+                   SUM(CASE WHEN explanation IS NOT NULL AND TRIM(explanation) <> '' THEN 1 ELSE 0 END),
+                   SUM(CASE WHEN subtopic IS NOT NULL AND TRIM(subtopic) <> '' THEN 1 ELSE 0 END)
+                 FROM questions",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+
+        assert!(
+            with_explanation > 2000,
+            "only {with_explanation} questions have explanations after sync"
+        );
+        assert!(
+            with_subtopic > 2000,
+            "only {with_subtopic} questions have subtopics after sync"
+        );
+    });
+}
+
+#[test]
 fn test_sync_updates_metadata() {
     let (db, dir) = common::setup_integration_db();
     let seed_copy = dir.path().join("seed.db");
