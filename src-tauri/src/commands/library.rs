@@ -1,5 +1,7 @@
 use super::*;
 
+type FlagRow = (i64, i64, String, String, String, String, Option<String>, i64);
+
 // ─── Flags ────────────────────────────────────────────────────────────────────
 
 #[tauri::command]
@@ -61,7 +63,7 @@ pub fn get_flags(db: State<Db>) -> Result<Vec<serde_json::Value>, String> {
         )
         .map_err(|e| e.to_string())?;
 
-    let rows: Vec<(i64, i64, String, String, String, String, Option<String>, i64)> = stmt
+    let rows: Vec<FlagRow> = stmt
         .query_map([], |r| {
             Ok((
                 r.get(0)?,

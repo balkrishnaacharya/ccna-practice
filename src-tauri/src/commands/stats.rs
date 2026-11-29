@@ -205,7 +205,7 @@ fn date_label(conn: &Connection, ordinal: i64) -> Result<String, String> {
 #[tauri::command]
 pub fn get_streak_stats(db: State<Db>) -> Result<StreakStats, String> {
     let mut conn = db.0.lock().map_err(|e| e.to_string())?;
-    streak_stats_conn(&mut *conn)
+    streak_stats_conn(&mut conn)
 }
 
 pub fn streak_stats_conn(conn: &mut Connection) -> Result<StreakStats, String> {

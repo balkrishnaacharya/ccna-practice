@@ -395,7 +395,7 @@ pub fn init(path: &Path) -> Result<Connection> {
             )
             .unwrap_or(0);
         if exists == 0 {
-            conn.execute(ddl, []).map_err(|e| e)?;
+            conn.execute(ddl, [])?;
         }
     }
 
@@ -430,10 +430,24 @@ pub fn sync_bundled_bank(
 
     let mut added: i64 = 0;
 
-    // Fetch all bundled questions with their content_hash.
-    let bundled: Vec<(i64, String, String, String, i64, Option<String>)> = seed
+    // Fetch all bundled questions with their metadata. Explanations and
+    // subtopics are required by the UI (feedback, weak drills, topic browser),
+    // so they must travel with the question into the user database.
+    type BundledQuestion = (
+        i64,
+        String,
+        String,
+        String,
+        i64,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
+    let bundled: Vec<BundledQuestion> = seed
         .prepare(
-            "SELECT q.id, q.stem, q.domain, q.difficulty, COALESCE(q.multi_select, 0), q.content_hash
+            "SELECT q.id, q.stem, q.domain, q.difficulty, COALESCE(q.multi_select, 0),
+                    q.content_hash, q.explanation, q.subtopic, q.source
              FROM questions q",
         )
         .map_err(|e| e.to_string())?
@@ -445,13 +459,27 @@ pub fn sync_bundled_bank(
                 r.get::<_, String>(3)?,
                 r.get::<_, i64>(4)?,
                 r.get::<_, Option<String>>(5)?,
+                r.get::<_, Option<String>>(6)?,
+                r.get::<_, Option<String>>(7)?,
+                r.get::<_, Option<String>>(8)?,
             ))
         })
         .map_err(|e| e.to_string())?
         .filter_map(|r| r.ok())
         .collect();
 
-    for (_seed_id, stem, domain, difficulty, multi_select, content_hash) in &bundled {
+    for (
+        _seed_id,
+        stem,
+        domain,
+        difficulty,
+        multi_select,
+        content_hash,
+        explanation,
+        subtopic,
+        source,
+    ) in &bundled
+    {
         let mut existing_id: Option<i64> = None;
         let mut content_hash_match = false;
 
@@ -518,11 +546,17 @@ pub fn sync_bundled_bank(
                         .collect();
 
                     if bundled_choices == legacy_choices {
-                        // Same content: backfill hash if NULL, skip insertion.
+                        // Same content: fill in any metadata missing from older
+                        // installs (explanation/subtopic/source were not copied
+                        // by early versions of this sync).
                         tx.execute(
-                            "UPDATE questions SET content_hash = ?1
-                             WHERE id = ?2 AND content_hash IS NULL",
-                            params![content_hash, existing],
+                            "UPDATE questions SET
+                               content_hash = COALESCE(content_hash, ?1),
+                               explanation = COALESCE(explanation, ?2),
+                               subtopic = COALESCE(subtopic, ?3),
+                               source = COALESCE(source, ?4)
+                             WHERE id = ?5",
+                            params![content_hash, explanation, subtopic, source, existing],
                         )
                         .map_err(|e| e.to_string())?;
                         continue;
@@ -536,15 +570,17 @@ pub fn sync_bundled_bank(
                     .map_err(|e| e.to_string())?;
                     // Fall through to insert below.
                 } else {
-                    // Matched by stem only: backfill content_hash if NULL.
-                    if let Some(hash) = content_hash {
-                        tx.execute(
-                            "UPDATE questions SET content_hash = ?1
-                             WHERE id = ?2 AND content_hash IS NULL",
-                            params![hash, existing],
-                        )
-                        .map_err(|e| e.to_string())?;
-                    }
+                    // Matched by stem only: backfill hash and metadata.
+                    tx.execute(
+                        "UPDATE questions SET
+                           content_hash = COALESCE(content_hash, ?1),
+                           explanation = COALESCE(explanation, ?2),
+                           subtopic = COALESCE(subtopic, ?3),
+                           source = COALESCE(source, ?4)
+                         WHERE id = ?5",
+                        params![content_hash, explanation, subtopic, source, existing],
+                    )
+                    .map_err(|e| e.to_string())?;
                     continue;
                 }
             }
@@ -555,9 +591,19 @@ pub fn sync_bundled_bank(
 
         // Insert new question (reached for None branch or stale-hash branch).
         tx.execute(
-            "INSERT INTO questions (stem, domain, difficulty, multi_select, content_hash)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![stem, domain, difficulty, multi_select, content_hash],
+            "INSERT INTO questions
+               (stem, explanation, domain, subtopic, difficulty, source, multi_select, content_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                stem,
+                explanation,
+                domain,
+                subtopic,
+                difficulty,
+                source,
+                multi_select,
+                content_hash
+            ],
         )
         .map_err(|e| e.to_string())?;
         let new_id = tx.last_insert_rowid();

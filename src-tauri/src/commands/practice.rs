@@ -193,10 +193,17 @@ pub fn get_random_question_conn(
 
     // Task 1: select multi_select column too
     let selected_row: Option<(i64, String, String, String, i64)> = if mode == "exam" || coverage >= 0.70 {
+        // Even at high coverage, never serve the question that was just
+        // answered — pure RANDOM() can otherwise repeat it indefinitely.
         let mut stmt = conn
             .prepare(
                 "SELECT id, stem, domain, difficulty, COALESCE(multi_select, 0) FROM questions
-                 WHERE difficulty = ?1 ORDER BY RANDOM() LIMIT 1",
+                 WHERE difficulty = ?1
+                   AND id != COALESCE((
+                     SELECT question_id FROM answers
+                     ORDER BY answered_at DESC, id DESC LIMIT 1
+                   ), -1)
+                 ORDER BY RANDOM() LIMIT 1",
             )
             .map_err(|e| e.to_string())?;
 
@@ -558,7 +565,7 @@ pub fn get_quick_quiz_questions(db: State<Db>) -> Result<Vec<Question>, String> 
         }
         seen_ids.insert(qid);
 
-        let choices = load_choices(&*conn, qid)?;
+        let choices = load_choices(&conn, qid)?;
         let mut stem_query = conn.prepare("SELECT q.stem, q.domain, q.difficulty, q.multi_select, q.subtopic, COALESCE(s.times_seen, 0), COALESCE(s.times_correct, 0) FROM questions q LEFT JOIN user_question_stats s ON s.question_id = q.id WHERE q.id = ?1").map_err(|e| e.to_string())?;
         let row = stem_query.query_row(params![qid], |r| {
             Ok((
