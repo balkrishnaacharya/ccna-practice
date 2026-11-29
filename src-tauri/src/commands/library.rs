@@ -146,13 +146,20 @@ pub fn set_setting(key: String, value: String, db: State<Db>) -> Result<(), Stri
 #[tauri::command]
 pub fn reset_stats(db: State<Db>) -> Result<(), String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
-    with_immediate_tx_string(&conn, |conn| {
+    reset_stats_conn(&conn)
+}
+
+pub fn reset_stats_conn(conn: &Connection) -> Result<(), String> {
+    with_immediate_tx_string(conn, |conn| {
         conn.execute("DELETE FROM answers", []).map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM sessions", []).map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM flags", []).map_err(|e| e.to_string())?;
         conn.execute("DELETE FROM user_question_stats", []).map_err(|e| e.to_string())?;
         // A stale draft would otherwise pop a "Resume exam?" dialog after reset.
         conn.execute("DELETE FROM exam_drafts WHERE id = 1", []).map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM flashcards", []).map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM question_notes", []).map_err(|e| e.to_string())?;
+        conn.execute("DELETE FROM notification_events", []).map_err(|e| e.to_string())?;
         Ok(())
     })
 }

@@ -35,6 +35,43 @@ fn test_submit_answer_flow_updates_stats() {
 }
 
 #[test]
+fn test_reset_stats_clears_all_user_generated_data() {
+    let (db, _dir) = common::setup_integration_db();
+    common::with_locked(&db, |conn| {
+        conn.execute(
+            "INSERT INTO flashcards (question_id, front, back, due_date) VALUES (1, 'f', 'b', '2026-01-01')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO question_notes (question_id, note) VALUES (1, 'note')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO notification_events (event_type, title, body) VALUES ('study_reminder', 't', 'b')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO exam_drafts (id, questions_json, answers_json, seconds_remaining, updated_at)
+             VALUES (1, '[]', '{}', 60, 1)",
+            [],
+        )
+        .unwrap();
+
+        commands::reset_stats_conn(conn).unwrap();
+
+        for table in ["flashcards", "question_notes", "notification_events", "exam_drafts"] {
+            let count: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(count, 0, "{table} survived reset");
+        }
+    });
+}
+
+#[test]
 fn test_diagnostics_returns_bank_info() {
     let (db, _dir) = common::setup_integration_db();
     common::with_locked(&db, |conn| {
