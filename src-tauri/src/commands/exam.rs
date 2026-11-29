@@ -330,7 +330,13 @@ pub fn get_exam_history(db: State<Db>) -> Result<Vec<SessionSummary>, String> {
 #[tauri::command]
 pub fn get_session_detail(session_id: i64, db: State<Db>) -> Result<SessionDetail, String> {
     let conn = db.0.lock().map_err(|e| e.to_string())?;
+    get_session_detail_conn(session_id, &conn)
+}
 
+pub fn get_session_detail_conn(
+    session_id: i64,
+    conn: &Connection,
+) -> Result<SessionDetail, String> {
     let (mode, started_at, ended_at, score, total, duration_sec): (String, i64, i64, i64, i64, i64) = conn
         .query_row(
             "SELECT mode, started_at, COALESCE(ended_at, started_at), score, total, COALESCE(duration_sec, 0) FROM sessions WHERE id = ?1",
@@ -357,6 +363,61 @@ pub fn get_session_detail(session_id: i64, db: State<Db>) -> Result<SessionDetai
         .filter_map(|r| r.ok())
         .collect();
 
+    // Batch-load metadata and choices: two queries total instead of two per answer.
+    let question_ids: Vec<i64> = answer_rows.iter().map(|(id, _, _)| *id).collect();
+    let placeholders = vec!["?"; question_ids.len()].join(", ");
+
+    let mut question_map: HashMap<i64, (String, String, String, String)> = HashMap::new();
+    if !question_ids.is_empty() {
+        let mut qstmt = conn
+            .prepare(&format!(
+                "SELECT id, stem, domain, COALESCE(subtopic,''), COALESCE(explanation, '')
+                 FROM questions WHERE id IN ({placeholders})"
+            ))
+            .map_err(|e| e.to_string())?;
+        let rows = qstmt
+            .query_map(params_from_iter(question_ids.iter()), |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    (
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                    ),
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows.flatten() {
+            question_map.insert(row.0, row.1);
+        }
+    }
+
+    let mut choices_map: HashMap<i64, Vec<ChoiceWithCorrectness>> = HashMap::new();
+    if !question_ids.is_empty() {
+        let mut cstmt = conn
+            .prepare(&format!(
+                "SELECT question_id, id, text, is_correct FROM choices
+                 WHERE question_id IN ({placeholders}) ORDER BY question_id, id"
+            ))
+            .map_err(|e| e.to_string())?;
+        let rows = cstmt
+            .query_map(params_from_iter(question_ids.iter()), |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    ChoiceWithCorrectness {
+                        id: r.get(1)?,
+                        text: r.get(2)?,
+                        is_correct: r.get::<_, i64>(3)? == 1,
+                    },
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows.flatten() {
+            choices_map.entry(row.0).or_default().push(row.1);
+        }
+    }
+
     let mut reviews: Vec<QuestionReviewResult> = Vec::new();
     let mut domain_map: HashMap<String, (i64, i64)> = HashMap::new();
 
@@ -364,34 +425,19 @@ pub fn get_session_detail(session_id: i64, db: State<Db>) -> Result<SessionDetai
         let user_choice_ids: Vec<i64> =
             serde_json::from_str(&selected_json).unwrap_or_default();
 
-        let (stem, domain, subtopic, explanation): (String, String, String, String) = conn
-            .query_row(
-                "SELECT stem, domain, COALESCE(subtopic,''), COALESCE(explanation, '') FROM questions WHERE id = ?1",
-                params![question_id],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-            )
-            .unwrap_or_else(|_| (
-                format!("Question {} (deleted)", question_id),
-                "unknown".to_string(),
-                String::new(),
-                String::new(),
-            ));
+        let (stem, domain, subtopic, explanation) = question_map
+            .get(&question_id)
+            .cloned()
+            .unwrap_or_else(|| {
+                (
+                    format!("Question {} (deleted)", question_id),
+                    "unknown".to_string(),
+                    String::new(),
+                    String::new(),
+                )
+            });
 
-        let mut cstmt = conn
-            .prepare("SELECT id, text, is_correct FROM choices WHERE question_id = ?1 ORDER BY id")
-            .map_err(|e| e.to_string())?;
-
-        let choices: Vec<ChoiceWithCorrectness> = cstmt
-            .query_map(params![question_id], |r| {
-                Ok(ChoiceWithCorrectness {
-                    id: r.get(0)?,
-                    text: r.get(1)?,
-                    is_correct: r.get::<_, i64>(2)? == 1,
-                })
-            })
-            .map_err(|e| e.to_string())?
-            .filter_map(|r| r.ok())
-            .collect();
+        let choices = choices_map.get(&question_id).cloned().unwrap_or_default();
 
         let correct_choice_ids: Vec<i64> = choices
             .iter()

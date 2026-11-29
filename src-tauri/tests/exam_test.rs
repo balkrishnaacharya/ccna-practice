@@ -20,6 +20,44 @@ fn test_get_exam_questions_returns_blueprint_count() {
 }
 
 #[test]
+fn test_get_session_detail_batches_question_and_choice_lookups() {
+    let (db, _dir) = common::setup_integration_db();
+    common::with_locked(&db, |conn| {
+        for id in 1..=10 {
+            common::insert_question(conn, id, &format!("q {id}"), "network_infra", "medium", 0, "");
+            common::insert_choice(conn, id * 10 + 1, id, "correct", true);
+            common::insert_choice(conn, id * 10 + 2, id, "wrong", false);
+        }
+    });
+
+    let payload = commands::ExamSubmitPayload {
+        answers: (1..=10)
+            .map(|id| commands::ExamAnswerItem {
+                question_id: id,
+                choice_ids: vec![id * 10 + 1],
+            })
+            .collect(),
+        time_spent_seconds: 60,
+    };
+    let result =
+        common::with_locked(&db, |conn| commands::submit_exam_conn(&payload, conn, 1_700_000_000))
+            .unwrap();
+
+    let detail = common::with_locked(&db, |conn| {
+        commands::get_session_detail_conn(result.session_id, conn)
+    })
+    .unwrap();
+
+    assert_eq!(detail.reviews.len(), 10);
+    for review in &detail.reviews {
+        assert_eq!(review.choices.len(), 2, "question {} lost its choices", review.question_id);
+        assert_eq!(review.correct_choice_ids, vec![review.question_id * 10 + 1]);
+        assert!(review.is_correct);
+        assert!(!review.stem.is_empty());
+    }
+}
+
+#[test]
 fn test_submit_exam_scoring() {
     let (db, _dir) = common::setup_integration_db();
     common::with_locked(&db, |conn| {
