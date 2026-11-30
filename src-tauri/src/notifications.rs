@@ -271,11 +271,7 @@ pub fn should_send_review_reminder(
         .optional()
         .map_err(|e| e.to_string())?;
 
-    if last_sent == Some(today_ordinal) {
-        return Ok(false);
-    }
-
-    Ok(true)
+    Ok(last_sent != Some(today_ordinal))
 }
 
 /// Record a sent notification event for history and dedup.
