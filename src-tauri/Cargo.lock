@@ -450,7 +450,7 @@ dependencies = [
 
 [[package]]
 name = "ccna-practice"
-version = "0.6.9"
+version = "0.6.10"
 dependencies = [
  "rand 0.8.8",
  "rusqlite",
